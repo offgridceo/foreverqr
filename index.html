@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>foreverqr | Free QR Code Generator</title>
+    <!-- QR Code Generator Library -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- QR Code Reader / Decoder Library -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <style>
         /* Eye-strain free Dark Mode Colors */
         body {
@@ -83,6 +86,27 @@
             text-align: left;
             padding-left: 5%;
         }
+        /* Drag & Drop Upload Zone Styles */
+        .upload-drop-zone {
+            display: none;
+            border: 2px dashed #8b5cf6;
+            background-color: #1a1625;
+            border-radius: 8px;
+            padding: 20px 10px;
+            margin-bottom: 15px;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+        .upload-drop-zone.dragover {
+            background-color: #2e2344;
+            border-color: #a78bfa;
+        }
+        .upload-drop-zone p {
+            margin: 0;
+            font-size: 13px;
+            color: #c4b5fd;
+            pointer-events: none;
+        }
         button, .btn-donate {
             display: block;
             width: 98%;
@@ -103,6 +127,15 @@
         }
         .btn-generate:hover {
             background-color: #2563eb;
+        }
+        /* Restyle Existing QR Button (Purple Theme Accent) */
+        .btn-restyle {
+            background-color: #8b5cf6; 
+            color: white;
+            margin-bottom: 10px;
+        }
+        .btn-restyle:hover {
+            background-color: #7c3aed;
         }
         /* Hidden Action Buttons */
         .btn-download {
@@ -140,6 +173,12 @@
 
     <input type="text" id="text-input" placeholder="Paste your link here...">
     
+    <!-- Drag & Drop Zone for Restyling Existing QR Code -->
+    <div id="drop-zone" class="upload-drop-zone" onclick="document.getElementById('file-input').click()">
+        <p><strong>Click to upload</strong> or drag & drop QR image here</p>
+        <input type="file" id="file-input" accept="image/*" style="display: none;" onchange="handleFileSelect(event)">
+    </div>
+
     <!-- Theme Selection Dropdown (Hidden initially) -->
     <div id="theme-container" class="theme-selector-container">
         <label for="theme-select">Select QR Theme:</label>
@@ -164,6 +203,9 @@
 
     <button class="btn-generate" onclick="generateQR()">Generate Custom QR Code</button>
     
+    <!-- Restyle Button -->
+    <button class="btn-restyle" onclick="toggleUploadZone()">Restyle Existing QR</button>
+
     <button id="download-btn" class="btn-download" onclick="downloadQR()">Download QR Code</button>
 
     <!-- Hidden Donate Link Button -->
@@ -259,10 +301,78 @@
             alert("Could not process download. Please try generating again.");
         }
     }
-</script>
 
-</body>
-</html>
+    /* Restyle Feature Logic */
+    function toggleUploadZone() {
+        const dropZone = document.getElementById("drop-zone");
+        if (dropZone.style.display === "block") {
+            dropZone.style.display = "none";
+        } else {
+            dropZone.style.display = "block";
+        }
+    }
+
+    function handleFileSelect(event) {
+        const file = event.target.files[0];
+        if (file) {
+            processImageFile(file);
+        }
+    }
+
+    function processImageFile(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement("canvas");
+                const ctx = canvas.getContext("2d");
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0, img.width, img.height);
+                
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, imageData.width, imageData.height);
+                
+                if (code && code.data) {
+                    document.getElementById("text-input").value = code.data;
+                    document.getElementById("drop-zone").style.display = "none";
+                    generateQR();
+                } else {
+                    alert("Could not read a valid QR code from this image. Please try a clearer or higher-resolution picture.");
+                }
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    /* Drag and Drop Event Listeners */
+    const dropZone = document.getElementById("drop-zone");
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.add('dragover');
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('dragover');
+        }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0) {
+            processImageFile(files[0]);
+        }
+    }, false);
+</script>
 
 </body>
 </html>

@@ -52,7 +52,7 @@
             border-radius: 4px;
             display: block;
         }
-        input[type="text"] {
+        input[type="text"], select {
             width: 90%;
             padding: 12px;
             margin-bottom: 15px;
@@ -64,11 +64,24 @@
             outline: none;
             transition: border-color 0.2s;
         }
-        input[type="text"]:focus {
+        input[type="text"]:focus, select:focus {
             border-color: #007bff;
         }
         input[type="text"]::placeholder {
             color: #75758a;
+        }
+        /* Hidden Theme Controls */
+        .theme-selector-container {
+            display: none;
+            margin-bottom: 15px;
+        }
+        .theme-selector-container label {
+            display: block;
+            font-size: 13px;
+            color: #9a9ab0;
+            margin-bottom: 5px;
+            text-align: left;
+            padding-left: 5%;
         }
         button, .btn-donate {
             display: block;
@@ -127,21 +140,80 @@
 
     <input type="text" id="text-input" placeholder="Paste your link here...">
     
+    <!-- Theme Selection Dropdown (Hidden initially) -->
+    <div id="theme-container" class="theme-selector-container">
+        <label for="theme-select">Select QR Theme:</label>
+        <select id="theme-select" onchange="applyTheme()">
+            <option value="classic">Classic Monochrome</option>
+            <option value="cyberpunk">Cyberpunk Neon</option>
+            <option value="matrix">Hypnotic Matrix</option>
+            <option value="stealth">Stealth Dark</option>
+            <option value="bloodline">Bloodline</option>
+            <option value="synthwave">Synthwave</option>
+            <option value="gold">Gold Leaf</option>
+            <option value="acid">Acid Green</option>
+            <option value="vaporwave">Vaporwave</option>
+            <option value="terminal">Terminal Blue</option>
+            <option value="inverted">Inverted Stealth</option>
+            <option value="solar">Solar Flare</option>
+            <option value="obsidian">Obsidian</option>
+            <option value="deepspace">Deep Space</option>
+            <option value="highcontrast">High Contrast Dark</option>
+        </select>
+    </div>
+
     <button class="btn-generate" onclick="generateQR()">Generate Custom QR Code</button>
     
     <button id="download-btn" class="btn-download" onclick="downloadQR()">Download QR Code</button>
 
-    <a id="donate-btn" class="btn-donate" href="https://paypal.me/SolanoKallistos" target="_blank">Support Free Tools (Donate)</a>
+    <!-- Hidden Donate Link Button -->
+    <a id="donate-btn" class="btn-donate" href="https://paypal.me/YOUR_USERNAME_HERE" target="_blank">Support Free Tools (Donate)</a>
 </div>
 
 <script>
     let qrcodeObj = null;
 
+    // 15 Custom Scannable Themes (Foreground / Background)
+    const themes = {
+        classic: { dark: "#000000", light: "#ffffff" },
+        cyberpunk: { dark: "#ff0055", light: "#00f0ff" },
+        matrix: { dark: "#00ff66", light: "#051505" },
+        stealth: { dark: "#22222b", light: "#e3e6e8" },
+        bloodline: { dark: "#ff1e43", light: "#1a0508" },
+        synthwave: { dark: "#f72585", light: "#3a0ca3" },
+        gold: { dark: "#d4af37", light: "#111111" },
+        acid: { dark: "#ccff00", light: "#121212" },
+        vaporwave: { dark: "#7209b7", light: "#4cc9f0" },
+        terminal: { dark: "#00d2ff", light: "#00101c" },
+        inverted: { dark: "#ffffff", light: "#121214" },
+        solar: { dark: "#ff5500", light: "#ffee00" },
+        obsidian: { dark: "#e0e0e0", light: "#181818" },
+        deepspace: { dark: "#a0a0ff", light: "#0a0a1a" },
+        highcontrast: { dark: "#ffff00", light: "#000000" }
+    };
+
+    function renderQR(text, themeKey) {
+        const qrcodeContainer = document.getElementById("qrcode");
+        qrcodeContainer.innerHTML = "";
+        
+        const palette = themes[themeKey] || themes.classic;
+
+        qrcodeObj = new QRCode(qrcodeContainer, {
+            text: text,
+            width: 200,
+            height: 200,
+            colorDark : palette.dark,
+            colorLight : palette.light,
+            correctLevel : QRCode.CorrectLevel.H
+        });
+    }
+
     function generateQR() {
         const inputData = document.getElementById("text-input").value;
-        const qrcodeContainer = document.getElementById("qrcode");
         const downloadBtn = document.getElementById("download-btn");
         const donateBtn = document.getElementById("donate-btn");
+        const themeContainer = document.getElementById("theme-container");
+        const selectedTheme = document.getElementById("theme-select").value;
         
         if (!inputData.trim()) {
             alert("Please paste a link first!");
@@ -150,32 +222,35 @@
 
         // Clean up container and remove dashed border style
         document.getElementById("qrcode-box").style.border = "none";
-        qrcodeContainer.innerHTML = "";
 
-        // Generate the code
-        qrcodeObj = new QRCode(qrcodeContainer, {
-            text: inputData,
-            width: 200,
-            height: 200,
-            colorDark : "#000000",
-            colorLight : "#ffffff",
-            correctLevel : QRCode.CorrectLevel.H
-        });
+        // Render QR using selected theme
+        renderQR(inputData, selectedTheme);
 
-        // Reveal the buttons once the QR code finishes rendering
+        // Reveal the controls and buttons once generated
         setTimeout(() => {
+            themeContainer.style.display = "block";
             downloadBtn.style.display = "block";
             donateBtn.style.display = "block";
         }, 100);
     }
 
+    function applyTheme() {
+        const inputData = document.getElementById("text-input").value;
+        const selectedTheme = document.getElementById("theme-select").value;
+        
+        if (inputData.trim()) {
+            renderQR(inputData, selectedTheme);
+        }
+    }
+
     function downloadQR() {
         const qrImg = document.querySelector("#qrcode img");
+        const selectedTheme = document.getElementById("theme-select").value;
         
         if (qrImg) {
             const downloadLink = document.createElement("a");
             downloadLink.href = qrImg.src;
-            downloadLink.download = "foreverqr.png"; 
+            downloadLink.download = `foreverqr-${selectedTheme}.png`; 
             
             document.body.appendChild(downloadLink);
             downloadLink.click();
@@ -185,6 +260,9 @@
         }
     }
 </script>
+
+</body>
+</html>
 
 </body>
 </html>

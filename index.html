@@ -49,9 +49,10 @@
             justify-content: center;
             background: #16161a;
             padding: 10px;
+            position: relative;
         }
         /* Style adjustments to make the QR code pop against dark background */
-        #qrcode img, #qrcode canvas {
+        #qrcode canvas, #qrcode img {
             border-radius: 4px;
             display: block;
         }
@@ -277,7 +278,7 @@
     function extractDomain(url) {
         try {
             let parsed = new URL(url.startsWith('http') ? url : 'https://' + url);
-            return parsed.hostname;
+            return parsed.hostname.replace('www.', '');
         } catch(e) {
             return null;
         }
@@ -298,15 +299,28 @@
             correctLevel : QRCode.CorrectLevel.H
         });
 
-        // Overlay Favicon if valid URL domain found
         const domain = extractDomain(text);
         if (domain) {
-            setTimeout(() => {
-                const canvas = qrcodeContainer.querySelector('canvas');
-                if (canvas) {
+            // Poll for Canvas creation by QRCode.js library
+            const checkCanvas = setInterval(() => {
+                let canvas = qrcodeContainer.querySelector('canvas');
+                let img = qrcodeContainer.querySelector('img');
+                
+                if (canvas || img) {
+                    clearInterval(checkCanvas);
+                    if (!canvas && img) {
+                        // Convert rendered image to canvas if library rendered as IMG
+                        canvas = document.createElement('canvas');
+                        canvas.width = 200;
+                        canvas.height = 200;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        qrcodeContainer.innerHTML = "";
+                        qrcodeContainer.appendChild(canvas);
+                    }
                     overlayLogo(canvas, domain, palette);
                 }
-            }, 50);
+            }, 30);
         }
     }
 
@@ -318,7 +332,7 @@
 
         const iconStyle = document.querySelector('input[name="iconStyle"]:checked').value;
 
-        // Draw center background badge plate
+        // 1. Draw central shield badge plate to clear QR dots in center
         ctx.fillStyle = palette.light;
         ctx.beginPath();
         ctx.roundRect(x - 4, y - 4, logoSize + 8, logoSize + 8, 8);
@@ -328,36 +342,53 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
+        // 2. Fetch High-Res Favicon via Unpkg / DuckDuckGo ICO Proxy API
         const logoImg = new Image();
         logoImg.crossOrigin = "Anonymous";
+
         logoImg.onload = function() {
-            if (iconStyle === "matched") {
-                // Render logo in monochromatic theme color
-                const tempCanvas = document.createElement("canvas");
-                tempCanvas.width = logoSize;
-                tempCanvas.height = logoSize;
-                const tempCtx = tempCanvas.getContext("2d");
-
-                tempCtx.drawImage(logoImg, 0, 0, logoSize, logoSize);
-                tempCtx.globalCompositeOperation = "source-in";
-                tempCtx.fillStyle = palette.dark;
-                tempCtx.fillRect(0, 0, logoSize, logoSize);
-
-                ctx.drawImage(tempCanvas, x, y, logoSize, logoSize);
-            } else {
-                // Render original website logo colors
-                ctx.drawImage(logoImg, x, y, logoSize, logoSize);
-            }
-
-            // Sync generated img output tag with canvas state
-            const finalImg = document.querySelector("#qrcode img");
-            if (finalImg) {
-                finalImg.src = canvas.toDataURL("image/png");
-            }
+            drawIconToCanvas(ctx, logoImg, x, y, logoSize, iconStyle, palette);
         };
 
-        // Fetch Google CDN Favicon
-        logoImg.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
+        logoImg.onerror = function() {
+            // Fallback: Generate vector monogram logo badge if external proxy fails
+            drawMonogramFallback(ctx, domain, x, y, logoSize, iconStyle, palette);
+        };
+
+        logoImg.src = `https://icons.duckduckgo.com/ip3/${domain}.ico`;
+    }
+
+    function drawIconToCanvas(ctx, logoImg, x, y, logoSize, iconStyle, palette) {
+        if (iconStyle === "matched") {
+            const tempCanvas = document.createElement("canvas");
+            tempCanvas.width = logoSize;
+            tempCanvas.height = logoSize;
+            const tempCtx = tempCanvas.getContext("2d");
+
+            tempCtx.drawImage(logoImg, 0, 0, logoSize, logoSize);
+            tempCtx.globalCompositeOperation = "source-in";
+            tempCtx.fillStyle = palette.dark;
+            tempCtx.fillRect(0, 0, logoSize, logoSize);
+
+            ctx.drawImage(tempCanvas, x, y, logoSize, logoSize);
+        } else {
+            ctx.drawImage(logoImg, x, y, logoSize, logoSize);
+        }
+    }
+
+    function drawMonogramFallback(ctx, domain, x, y, logoSize, iconStyle, palette) {
+        const letter = domain.charAt(0).toUpperCase();
+        
+        ctx.fillStyle = (iconStyle === "matched") ? palette.dark : "#007bff";
+        ctx.beginPath();
+        ctx.arc(x + logoSize/2, y + logoSize/2, logoSize/2 - 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = palette.light;
+        ctx.font = "bold 22px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(letter, x + logoSize/2, y + logoSize/2 + 1);
     }
 
     function generateQR() {
@@ -373,13 +404,9 @@
             return;
         }
 
-        // Clean up container and remove dashed border style
         document.getElementById("qrcode-box").style.border = "none";
-
-        // Render QR using selected theme
         renderQR(inputData, selectedTheme);
 
-        // Reveal the controls and buttons once generated
         setTimeout(() => {
             themeContainer.style.display = "block";
             iconStyleContainer.style.display = "block";
@@ -399,14 +426,11 @@
 
     function downloadQR() {
         const canvas = document.querySelector("#qrcode canvas");
-        const qrImg = document.querySelector("#qrcode img");
         const selectedTheme = document.getElementById("theme-select").value;
         
-        const imgSrc = canvas ? canvas.toDataURL("image/png") : (qrImg ? qrImg.src : null);
-
-        if (imgSrc) {
+        if (canvas) {
             const downloadLink = document.createElement("a");
-            downloadLink.href = imgSrc;
+            downloadLink.href = canvas.toDataURL("image/png");
             downloadLink.download = `foreverqr-${selectedTheme}.png`; 
             
             document.body.appendChild(downloadLink);

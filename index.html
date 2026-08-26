@@ -51,7 +51,7 @@
             padding: 10px;
         }
         /* Style adjustments to make the QR code pop against dark background */
-        #qrcode img {
+        #qrcode img, #qrcode canvas {
             border-radius: 4px;
             display: block;
         }
@@ -73,7 +73,7 @@
         input[type="text"]::placeholder {
             color: #75758a;
         }
-        /* Hidden Theme Controls */
+        /* Hidden Theme & Icon Controls */
         .theme-selector-container {
             display: none;
             margin-bottom: 15px;
@@ -85,6 +85,33 @@
             margin-bottom: 5px;
             text-align: left;
             padding-left: 5%;
+        }
+        .icon-style-container {
+            display: none;
+            margin-bottom: 15px;
+            background: #16161a;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #2a2a35;
+        }
+        .icon-style-container span {
+            display: block;
+            font-size: 13px;
+            color: #9a9ab0;
+            margin-bottom: 8px;
+            text-align: left;
+        }
+        .icon-options {
+            display: flex;
+            justify-content: space-around;
+            font-size: 13px;
+            color: #ffffff;
+        }
+        .icon-options label {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
         }
         /* Drag & Drop Upload Zone Styles */
         .upload-drop-zone {
@@ -201,6 +228,19 @@
         </select>
     </div>
 
+    <!-- Center Icon Option Radio Buttons (Hidden initially) -->
+    <div id="icon-style-container" class="icon-style-container">
+        <span>Center Icon Style:</span>
+        <div class="icon-options">
+            <label>
+                <input type="radio" name="iconStyle" value="original" checked onchange="applyTheme()"> Original Site Color
+            </label>
+            <label>
+                <input type="radio" name="iconStyle" value="matched" onchange="applyTheme()"> Match Theme Icon
+            </label>
+        </div>
+    </div>
+
     <button class="btn-generate" onclick="generateQR()">Generate Custom QR Code</button>
     
     <!-- Restyle Button -->
@@ -234,6 +274,15 @@
         highcontrast: { dark: "#ffff00", light: "#000000" }
     };
 
+    function extractDomain(url) {
+        try {
+            let parsed = new URL(url.startsWith('http') ? url : 'https://' + url);
+            return parsed.hostname;
+        } catch(e) {
+            return null;
+        }
+    }
+
     function renderQR(text, themeKey) {
         const qrcodeContainer = document.getElementById("qrcode");
         qrcodeContainer.innerHTML = "";
@@ -248,6 +297,67 @@
             colorLight : palette.light,
             correctLevel : QRCode.CorrectLevel.H
         });
+
+        // Overlay Favicon if valid URL domain found
+        const domain = extractDomain(text);
+        if (domain) {
+            setTimeout(() => {
+                const canvas = qrcodeContainer.querySelector('canvas');
+                if (canvas) {
+                    overlayLogo(canvas, domain, palette);
+                }
+            }, 50);
+        }
+    }
+
+    function overlayLogo(canvas, domain, palette) {
+        const ctx = canvas.getContext("2d");
+        const logoSize = 44;
+        const x = (canvas.width - logoSize) / 2;
+        const y = (canvas.height - logoSize) / 2;
+
+        const iconStyle = document.querySelector('input[name="iconStyle"]:checked').value;
+
+        // Draw center background badge plate
+        ctx.fillStyle = palette.light;
+        ctx.beginPath();
+        ctx.roundRect(x - 4, y - 4, logoSize + 8, logoSize + 8, 8);
+        ctx.fill();
+
+        ctx.strokeStyle = palette.dark;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const logoImg = new Image();
+        logoImg.crossOrigin = "Anonymous";
+        logoImg.onload = function() {
+            if (iconStyle === "matched") {
+                // Render logo in monochromatic theme color
+                const tempCanvas = document.createElement("canvas");
+                tempCanvas.width = logoSize;
+                tempCanvas.height = logoSize;
+                const tempCtx = tempCanvas.getContext("2d");
+
+                tempCtx.drawImage(logoImg, 0, 0, logoSize, logoSize);
+                tempCtx.globalCompositeOperation = "source-in";
+                tempCtx.fillStyle = palette.dark;
+                tempCtx.fillRect(0, 0, logoSize, logoSize);
+
+                ctx.drawImage(tempCanvas, x, y, logoSize, logoSize);
+            } else {
+                // Render original website logo colors
+                ctx.drawImage(logoImg, x, y, logoSize, logoSize);
+            }
+
+            // Sync generated img output tag with canvas state
+            const finalImg = document.querySelector("#qrcode img");
+            if (finalImg) {
+                finalImg.src = canvas.toDataURL("image/png");
+            }
+        };
+
+        // Fetch Google CDN Favicon
+        logoImg.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
     }
 
     function generateQR() {
@@ -255,6 +365,7 @@
         const downloadBtn = document.getElementById("download-btn");
         const donateBtn = document.getElementById("donate-btn");
         const themeContainer = document.getElementById("theme-container");
+        const iconStyleContainer = document.getElementById("icon-style-container");
         const selectedTheme = document.getElementById("theme-select").value;
         
         if (!inputData.trim()) {
@@ -271,6 +382,7 @@
         // Reveal the controls and buttons once generated
         setTimeout(() => {
             themeContainer.style.display = "block";
+            iconStyleContainer.style.display = "block";
             downloadBtn.style.display = "block";
             donateBtn.style.display = "block";
         }, 100);
@@ -286,12 +398,15 @@
     }
 
     function downloadQR() {
+        const canvas = document.querySelector("#qrcode canvas");
         const qrImg = document.querySelector("#qrcode img");
         const selectedTheme = document.getElementById("theme-select").value;
         
-        if (qrImg) {
+        const imgSrc = canvas ? canvas.toDataURL("image/png") : (qrImg ? qrImg.src : null);
+
+        if (imgSrc) {
             const downloadLink = document.createElement("a");
-            downloadLink.href = qrImg.src;
+            downloadLink.href = imgSrc;
             downloadLink.download = `foreverqr-${selectedTheme}.png`; 
             
             document.body.appendChild(downloadLink);
